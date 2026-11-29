@@ -24,6 +24,8 @@ mod shell;
 mod cmd;
 mod syscall;
 mod user;
+mod ramfs;
+
 
 use core::arch::asm;
 use core::panic::PanicInfo;
@@ -37,7 +39,7 @@ fn halt() -> ! { loop { unsafe { asm!("hlt"); } } }
 #[unsafe(no_mangle)] pub extern "C" fn _start() -> ! {
     serial::ser_init();
     let has_fb = fb::fb_init();
-    gdt::gdt_init(); serial::ser_puts("gdt running :3\n"); paging::paging_probe(); idt::idt_init(); pic::pic_init(); ps2::ps2_init(); syscall::syscall_init(); serial::ser_puts("hhdm="); if crate::limine::hhdm().is_some() { serial::ser_puts("ok "); } else { serial::ser_puts("NONE\n"); } serial::ser_puts("exec="); if crate::limine::exec_bases().is_some() { serial::ser_puts("ok\n"); } else { serial::ser_puts("NONE\n"); } user::user_entry();
+    gdt::gdt_init(); serial::ser_puts("gdt running :3\n"); paging::paging_probe(); idt::idt_init(); pic::pic_init(); ps2::ps2_init(); syscall::syscall_init(); ramfs::ramfs_init(); serial::ser_puts("hhdm="); if crate::limine::hhdm().is_some() { serial::ser_puts("ok "); } else { serial::ser_puts("NONE\n"); } serial::ser_puts("exec="); if crate::limine::exec_bases().is_some() { serial::ser_puts("ok\n"); } else { serial::ser_puts("NONE\n"); } user::user_entry();
     unsafe { //mark ustack 2 pages + stub 1 page u verify before-> after still cpl0 so you cant exploit it yet
         let h = b"0123456789ABCDEF";
         let mut ph = |n: u64| {

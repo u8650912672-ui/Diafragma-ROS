@@ -1,11 +1,12 @@
 //user stub so ring3 has a place to live 
 #[link_section = ".usertext"]
 #[unsafe(naked)]
-pub extern "C" fn sys3(num: u64, a: u64, b: u64) -> u64 { //syscallin from ring3
+pub extern "C" fn sys3(num: u64, a: u64, b: u64, c: u64) -> u64 { //4 args now, fd needs a seat too :3
     core::arch::naked_asm!(
         "mov rax, rdi",
         "mov rdi, rsi",
         "mov rsi, rdx",
+        "mov rdx, rcx", //bug fix:kernel reads the 3rd in rdx (done by stranger my stupid friend whos apparently a fucking genius ;-;)
         "syscall",
         "ret",
     );
@@ -31,26 +32,57 @@ pub extern "C" fn shell_main() -> ! { //ring 3 shell edit line kernel now runs c
         let base = core::ptr::addr_of!(USTACK) as *mut u8; //line buf is at 0 bs byte is 201
         let bs_ptr = base.add(201);
         bs_ptr.write(8);
+        //ramfs smoke test before the prompt so we know open/read aint fucking with me >:c
+        let fname = base.add(240); //240..255 name buf, line buf is 0..127 and 201 is bs
+        //immediates only, string literals live in .rodata and .rodata is ring0 only >:c
+        fname.add(0).write(b't');
+        fname.add(1).write(b'e');
+        fname.add(2).write(b's');
+        fname.add(3).write(b't');
+        fname.add(4).write(b'.');
+        fname.add(5).write(b't');
+        fname.add(6).write(b'x');
+        fname.add(7).write(b't');
+        let fbuf = base.add(256); //256..511 read buf, stack top is 8192 so its okay
+        let fd = sys3(5, fname as u64, 8, 0); //8 is the len of test.txt
+        if fd != u64::MAX {
+            let got = sys3(6, fd, fbuf as u64, 256); //fd, buf, len all get there now :3
+            if got != u64::MAX {
+                let mut k: usize = 0;
+                while k < got as usize { sys3(1, fbuf.add(k) as u64, 1, 0); k += 1; }
+            }
+        }
+        //negative test a kernel addr must BOUNCE AND NOT LEAK if this do print... oh shitings ;-; we fucky fucky up :c
+        if sys3(6, 0, 0xffffffff80000000, 16) != u64::MAX {
+            fname.add(0).write(b'L');
+            fname.add(1).write(b'E');
+            fname.add(2).write(b'A');
+            fname.add(3).write(b'K');
+            fname.add(4).write(b'\n');
+            sys3(1, fname as u64, 5, 0);
+        } //DONT ASK FUCK YOU it works
         let mut n: usize = 0;
         loop {
-            let c = sys3(0, 0, 0); //N_READ_KEY :D
-            if c == u64::MAX - 1 { continue; } //you spin me rigth round baby till ya time the fuck outtttt
-            if c == 0x1B { sys3(2, 0, 0,); } //N_exit
+            let c = sys3(0, 0, 0, 0); //N_READ_KEY :3
+            if c == u64::MAX - 1 { continue; } //you spin me rigth round baby till you time the fuck outttt
+            if c == 0x1B { sys3(2, 0, 0, 0); } //N_EXIT :)
             let ch = c as u8;
             if ch == b'\n' {
-                sys3(4, base as u64, n as u64); // thats N_CMD
+                base.add(n).write(b'\n'); //echo enter ourselvs prompt dont do it :3
+                sys3(1, base.add(n) as u64, 1, 0); //N_WRITE the newline so serial and fb gets it
+                sys3(4, base as u64, n as u64, 0); //Taths N_CMD :o
                 n = 0;
             } else if ch == 8 {
-                if n > 0 { n -= 1; sys3(1, bs_ptr as u64, 1); }
+                if n > 0 { n -= 1; sys3(1, bs_ptr as u64, 1, 0); }
             } else {
                 if n < 127 {
                     base.add(n).write(ch);
                     n += 1;
-                    sys3(1, base.add(n - 1) as u64, 1); // echo it
+                    sys3(1, base.add(n - 1) as u64, 1, 0); //echo it
                 }
             }
+            }
         }
-    }
 }
 
 
