@@ -11,6 +11,10 @@ pub const N_OPEN: u64 = 5; //rdi=name ptr rsi=len -> fd and fd is a table index 
 pub const N_READF: u64 = 6;//rdi=fd rsi =buf rdx=len -> bytes read (0 = EOF)
 pub const N_WRITEF: u64 = 7; //rdi=fd rsi buf rdx=len -> bytes written
 pub const N_LS: u64 = 8; //rdi is buf rsi is len -> name listing
+pub const N_CLOSE: u64 = 9; //rdi=fd
+pub const N_CREATE: u64 = 10; //rdi=name rsi=len -> fd, existing is opend untouched
+pub const N_UNLINK: u64 = 11; //rdi=name rsi=len
+
 use core::arch::asm;
 
 fn wrmsr(msr: u32, v: u64) {
@@ -129,6 +133,14 @@ fn kputs(kb: &[u8]) { //kernel side duel print so ls and cat show up on serial a
     }
 }
 
+fn kdec(mut n: u64) { //no fmt crate so hand rolled kernel only :3
+    let mut b = [0u8; 20];
+    if n == 0 { kputs(b"0"); return; }
+    let mut i = 20;
+    while n > 0 { i -= 1; b[i] = b'0' + (n % 10) as u8; n /= 10; }
+    kputs(&b[i..]);    
+}
+
 fn do_cmd(ptr: u64, len: u64) -> u64 { //kernel cmd table just for comparing so far
     if !user_ptr_ok(ptr, len) { return u64::MAX; }
     if !user_range_mapped(ptr, len) { return u64::MAX; }
@@ -142,17 +154,67 @@ fn do_cmd(ptr: u64, len: u64) -> u64 { //kernel cmd table just for comparing so 
         let s = &kbuf[..len as usize];
         if s == b"patpat" {
             crate::serial::ser_puts("cmd used patpat was Sucsesfull\n");
-            if crate::fb::fb_on() { crate::fb::fb_puts("\nthis is a depricated test command\n"); }
+            if crate::fb::fb_on() { crate::fb::fb_puts("aweeee you want some patss *pat pat pat* cutiee\n"); }
         } else if s == b"clear" {
             crate::serial::ser_puts("command used clear was sucssesfull\n");
             if crate::fb::fb_on() { crate::fb::fb_clear(); }
         } else if s == b"help" {
             crate::serial::ser_puts("command help was used and hopefully is displaying\n"); 
-            if crate::fb::fb_on() { crate::fb::fb_puts("\n commands are as follows: \nls\ncat\npatpat DEPRICATED\nclear\nhelp\n:3\n"); }
+            if crate::fb::fb_on() { crate::fb::fb_puts("commands are as follows: \nls\ncat\npatpat\nclear\nhelp\n:3\n"); }
         } else if s == b"ls" {
             let mut kb = [0u8; 256];
             let n = crate::ramfs::list(&mut kb) as usize;
             kputs(&kb[..n]); //ramfs::list alredy puts a newline after every name wooo
+        } else if s == b"mem" {
+            let (total, free) = crate::mm::stats();
+            kputs(b"frames total: "); kdec(total);
+            kputs(b"\nfree: "); kdec(free);
+            kputs(b"\nused: "); kdec(total.saturating_sub(free));
+            kputs(b"\nframe size: 4096 bytes\n");
+        } else if s == b"memtest" {
+            let mut ps = [0u64; 8];
+            let mut n = 0;
+            while n < 8 {
+                match crate::mm::alloc_frame() { Some(p) => { ps[n] = p; n += 1; }, None => break }
+            }
+            let mut k = 0;
+            while k < n { kputs(b"got frame #"); kdec(ps[k] / 4096); kputs(b"\n"); k += 1; }
+            k = 0;
+            while k < n { crate::mm::free_frame(ps[k]); k += 1; }
+            let (_t, f) = crate::mm::stats();
+            kputs(b"after free: "); kdec(f); kputs(b" free frames\n");
+        } else if s == b"touch" {
+            kputs(b"usage: touch <name> :3\n");
+        } else if s.starts_with(b"touch ") {
+            let fd = crate::ramfs::create(&s[6..]);
+            if fd == u64::MAX { kputs(b"sorry fam i cannot create that :c\n"); }
+            else { crate::ramfs::close(fd); kputs(b"oh shit something happend :D\n"); }
+        } else if s == b"rm" {
+            kputs(b"usage for rm is rm <name> to delete file or folder\n");
+        } else if s.starts_with(b"rm ") {
+            if crate::ramfs::unlink(&s[3..]) == u64::MAX { kputs(b"no such file found :(\n"); }
+            else { kputs(b"bye bye file it is now gone :3\n"); }
+        } else if s == b"write" {
+            kputs(b"you can write to a file with this command by doing: write <name of file> <the text you want in the file> :3\n");
+        } else if s.starts_with(b"write ") {
+            let rest = &s[6..];
+            let mut sp = 0;
+            while sp < rest.len() && rest[sp] != b' ' { sp += 1; }
+            if sp == 0 || sp >= rest.len() {
+                kputs(b"usage: write <name of file> < text in the file>\n");
+            } else {
+                let fd = crate::ramfs::create(&rest[..sp]);
+                if fd == u64::MAX {
+                    kputs(b"nuh uh i cannot create that for ya :c\n");
+                } else {
+                    let _ = crate::ramfs::truncate(fd);
+                    let n = crate::ramfs::write(fd, &rest[sp+1..]);
+                    let _ = crate::ramfs::write(fd, b"\n"); //for cat so its better :)
+                    let _ = crate::ramfs::close(fd);
+                    if n == u64::MAX { kputs(b"write has failed its prolly to big i cant take that >.<\n"); }
+                    else { kputs(b"i think that has been writen :3\n"); }
+                }
+            }
         } else if s == b"cat" {
             kputs(b"usage is: cat <name> :3\n");
         } else if s.starts_with(b"cat ") {
@@ -235,6 +297,33 @@ fn do_ls(ptr: u64, len: u64) -> u64 {
     n
 }
 
+fn copy_name(ptr: u64, len: u64, out: &mut [u8; 256]) -> bool {
+    if !user_ptr_ok(ptr, len) { return false; }
+    if !user_range_mapped(ptr, len) { return false; }
+    unsafe {
+        for i in 0..(len as usize) {
+            let b = *(ptr as *const u8).add(i);
+            if b >= 0x80 { return false; }
+            out[i] = b;
+        }
+    }
+    true
+}
+
+fn do_close(fd: u64) -> u64 { crate::ramfs::close(fd) }
+
+fn do_create(ptr: u64, len: u64) -> u64 {
+    let mut kbuf = [0u8; 256];
+    if !copy_name(ptr, len, &mut kbuf) { return u64::MAX; }
+    crate::ramfs::create(&kbuf[..len as usize])
+}
+
+fn do_unlink(ptr: u64, len: u64) -> u64 {
+    let mut kbuf = [0u8; 256];
+    if !copy_name(ptr, len, &mut kbuf) { return u64::MAX; }
+    crate::ramfs::unlink(&kbuf[..len as usize])
+}
+
 pub extern "C" fn syscall_handler(num: u64, a: u64, b: u64, c: u64) -> u64 {
     let ret = match num {
         N_READ_KEY => do_read_key(),
@@ -256,6 +345,9 @@ pub extern "C" fn syscall_handler(num: u64, a: u64, b: u64, c: u64) -> u64 {
         N_READF => do_readf(a, b, c),
         N_WRITEF => do_writef(a, b, c),
         N_LS => do_ls(a, b),
+        N_CLOSE => do_close(a),
+        N_CREATE => do_create(a, b),
+        N_UNLINK => do_unlink(a, b),
         _ => u64::MAX, // if unknown num = byeeee >:3
     };
     ret

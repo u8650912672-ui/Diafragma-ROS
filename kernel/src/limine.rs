@@ -142,3 +142,41 @@ pub fn virt_to_phys(v: u64) -> Option<u64> { //virt - virt_base + phys_base, for
     let (pb, vb) = exec_bases()?;
     Some(v.wrapping_sub(vb).wrapping_add(pb))    
 }
+
+//phys memory map so MM knows what it may hand out and what is a nono to touch :3
+#[repr(C)]
+pub struct MemmapEntry {
+    pub base: u64,
+    pub len: u64,
+    pub typ: u64, //0=usable 1=reserved 2 is acpi reclaim 3 is acpi nvs 4 something bad happend and 5 is bootloader 6 is kernel and 7 is fb
+}
+
+#[repr(C)]
+pub struct MemmapResp {
+    pub rev: u64,
+    pub count: u64,
+    pub entries: *mut *mut MemmapEntry,
+}
+
+#[repr(C)]
+pub struct MemmapReq {
+    pub id: [u64; 4],
+    pub rev: u64,
+    pub resp: *mut MemmapResp,
+}
+unsafe impl Sync for MemmapReq {}
+
+#[used]
+#[link_section = ".limine_requests"]
+pub static mut MEMMAP_REQ: MemmapReq = MemmapReq {
+    id: [COMMON0, COMMON1, 0x67cf3d9d378a806f, 0xe304acdfc50c3c62],
+    rev: 0,
+    resp: ptr::null_mut(),
+};
+
+pub fn memmap() -> Option<&'static MemmapResp> {
+    unsafe {
+        let resp = (*addr_of_mut!(MEMMAP_REQ)).resp as *mut MemmapResp;
+        resp.as_ref()
+    }
+}
