@@ -158,3 +158,69 @@ fn cook_one(q: &mut RawQ, sc: u8) -> Option<u8> {
 }
 pub fn ps2_cock(sc: u8) -> Option<u8> { unsafe { cook_one(&mut *core::ptr::addr_of_mut!(KQ), sc) } }
 pub fn ps2_cook_user(sc: u8) -> Option<u8> { unsafe { cook_one(&mut *core::ptr::addr_of_mut!(UQ), sc) } }
+
+//mr lazy ass here easiest way i know 
+//named key events for the Lua DE keeps my old char queues untouched so shell still works
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum Key {
+    Char(u8),
+    Enter,
+    Backspace,
+    Space,
+    Escape,
+    F(u8),
+    Other,
+}
+
+struct KeyState { shift: bool, caps: bool, e0: bool, e1: u8 }
+static mut KST: KeyState = KeyState { shift: false, caps: false, e0: false, e1: 0 };
+
+fn key_feed(sc: u8) -> Option<Key> {
+    unsafe {
+        let st = &mut *core::ptr::addr_of_mut!(KST);
+        if sc == 0xE1 { st.e1 = 2; st.e0 = false; return None; }
+        if st.e1 > 0 { st.e1 -= 1; return None; }
+        let e0 = st.e0;
+        st.e0 = false;
+        if sc == 0xE0 { st.e0 = true; return None; }
+        if sc & 0x80 != 0 { //release
+            let k = sc & 0x7F;
+            if k == 0x2A || k == 0x36 { st.shift = false; }
+            return None;    
+        }
+        if sc == 0x2A || sc == 0x36 { st.shift = true; return None; }
+        if sc == 0x3A { st.caps = !st.caps; return None; }
+        if e0 { return Some(Key::Other); } //arrows/rigth ctrl etc but nothing uses them YET
+        match sc {
+            0x01 => Some(Key::Escape),
+            0x0E => Some(Key::Backspace),
+            0x1C => Some(Key::Enter),
+            0x39 => Some(Key::Space),
+            0x3B => Some(Key::F(1)),
+            0x3C => Some(Key::F(2)),
+            0x3D => Some(Key::F(3)),
+            0x3E => Some(Key::F(4)),
+            _ => {
+                if (sc as usize) >= 128 { return None; }
+                let mut c = NORMAL[sc as usize];
+                if st.shift { c = SHIFTED2[sc as usize]; }
+                else if st.caps && c >= b'a' && c <= b'z' { c = c - (b'a' - b'A'); }
+                if c == 0 { None } else { Some(Key::Char(c)) }
+            }
+        }
+    }
+}
+
+pub fn key_poll() -> Option<Key> {
+    loop {
+        let sc = ps2_poll()?; //raw sc from the kerenl queue
+        if let Some(k) = key_feed(sc) { return Some(k); }
+    }
+}
+
+pub fn key_wait() -> Key {
+    loop {
+        if let Some(k) = key_poll() { return k; }
+        unsafe { asm!("sti; hlt", options(nomem, nostack, preserves_flags)); } //sleep till irq33
+    }
+}

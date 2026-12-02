@@ -26,12 +26,15 @@ mod syscall;
 mod user;
 mod ramfs;
 mod mm;
+mod gfx;
+mod de;
 
 
 use core::arch::asm;
 use core::panic::PanicInfo;
 
 fn halt() -> ! { loop { unsafe { asm!("hlt"); } } }
+const DE_ENABLE: bool = true; //set to false if you want normal shell instead :D
 
 //dont open a merge request or issue about this its a work of art
 
@@ -40,6 +43,7 @@ fn halt() -> ! { loop { unsafe { asm!("hlt"); } } }
 #[unsafe(no_mangle)] pub extern "C" fn _start() -> ! {
     serial::ser_init();
     let has_fb = fb::fb_init();
+    if has_fb { gfx::init(); }
     gdt::gdt_init(); serial::ser_puts("gdt running :3\n"); paging::paging_probe(); mm::init(); idt::idt_init(); pic::pic_init(); ps2::ps2_init(); syscall::syscall_init(); ramfs::ramfs_init(); serial::ser_puts("hhdm="); if crate::limine::hhdm().is_some() { serial::ser_puts("ok "); } else { serial::ser_puts("NONE\n"); } serial::ser_puts("exec="); if crate::limine::exec_bases().is_some() { serial::ser_puts("ok\n"); } else { serial::ser_puts("NONE\n"); } user::user_entry();
     unsafe { //mark ustack 2 pages + stub 1 page u verify before-> after still cpl0 so you cant exploit it yet
         let h = b"0123456789ABCDEF";
@@ -86,6 +90,7 @@ fn halt() -> ! { loop { unsafe { asm!("hlt"); } } }
     serial::ser_puts("DiafragmaOS has been booted :3 \n");
     
     unsafe { asm!("sti", options(nomem, nostack, preserves_flags)); } //let irq33 in ig?
+    if DE_ENABLE && has_fb { crate::de::start(); }//never return the DE owns the screen now :D
     // shell::shell_run(has_fb);
     crate::ps2::focus_user(); crate::ps2::flush_user();
     crate::user::user_stack_fill();
