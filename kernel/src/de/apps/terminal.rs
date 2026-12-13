@@ -74,12 +74,20 @@ fn exec(s: &mut State, raw: &str) {
             s.term.push("ls         - List files");
             s.term.push("cat FILE   - Read a file");
             s.term.push("echo TEXT  - Print text");
+            s.term.push("diafetch   - Show system information");
+            s.term.push("desktop    - Show desktop shortcuts");
             s.term.push("patpat     - Patpat :D");
             s.term.push("exit       - Return to desktop");
+        }
+        "desktop" => {
+            s.term.push("F1-F4: open apps; F5: focus next window.");
+            s.term.push("F6: toggle floating; F7-F10: switch workspaces.");
+            s.term.push("F11: close focused app; F12: open launcher.");
         }
         "about" => {
             s.term.push("Diafragma ROS");
         }
+        "diafetch" | "neofetch" => cmd_diafetch(s),
         "clear" => s.term.clear(),
         "ls" => cmd_ls(s),
         "cat" => cmd_cat(s, arg),
@@ -94,6 +102,44 @@ fn exec(s: &mut State, raw: &str) {
             s.term.push("Try 'help'.");
         }
     }
+}
+
+fn cmd_diafetch(s: &mut State) {
+    let (total_frames, free_frames) = crate::mm::stats();
+    s.term.push("       .----.      Diafragma OS");
+    s.term.push("      / .--. \\     Kernel: Rust x86_64");
+    s.term.push("     | |    | |    Desktop: Diafragma Desktop");
+    s.term.push("      \\ '--' /     Storage: temporary RAM filesystem");
+    s.term.push("       '----'      Package manager: not available yet");
+
+    let total_mib = total_frames / 256;
+    let free_mib = free_frames / 256;
+    let mut line = [0u8; LINE_LEN];
+    let mut n = util::join2(&mut line, "Memory: ", "");
+    n += push_decimal(&mut line[n..], total_mib.saturating_sub(free_mib));
+    n += util::join2(&mut line[n..], " MiB used / ", "");
+    n += push_decimal(&mut line[n..], total_mib);
+    n += util::join2(&mut line[n..], " MiB total", "");
+    s.term.push(core::str::from_utf8(&line[..n]).unwrap_or("Memory: unavailable"));
+}
+
+fn push_decimal(out: &mut [u8], mut value: u64) -> usize {
+    let mut digits = [0u8; 20];
+    let mut count = 0;
+    loop {
+        digits[count] = b'0' + (value % 10) as u8;
+        count += 1;
+        value /= 10;
+        if value == 0 { break; }
+    }
+
+    let n = count.min(out.len());
+    let mut i = 0;
+    while i < n {
+        out[i] = digits[count - i - 1];
+        i += 1;
+    }
+    n
 }
 
 fn cmd_ls(s: &mut State) {
