@@ -200,6 +200,14 @@ fn key_feed(sc: u8) -> Option<Key> {
             0x3C => Some(Key::F(2)),
             0x3D => Some(Key::F(3)),
             0x3E => Some(Key::F(4)),
+            0x3F => Some(Key::F(5)),
+            0x40 => Some(Key::F(6)),
+            0x41 => Some(Key::F(7)),
+            0x42 => Some(Key::F(8)),
+            0x43 => Some(Key::F(9)),
+            0x44 => Some(Key::F(10)),
+            0x57 => Some(Key::F(11)),
+            0x58 => Some(Key::F(12)),
             _ => {
                 if (sc as usize) >= 128 { return None; }
                 let mut c = NORMAL[sc as usize];
