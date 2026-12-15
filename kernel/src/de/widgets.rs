@@ -17,4 +17,10 @@ pub fn button(x: u64, y: u64, w: u64, h: u64, icon: &str, label: &str, selected:
     render::text(x + 34, y + 8, label, config::TEXT);
 }
 
+pub fn button_disabled(x: u64, y: u64, w: u64, h: u64, label: &str) {
+    render::rect(x, y, w, h, config::SURFACE_DARK);
+    render::outline(x, y, w, h, config::BORDER);
+    render::text(x + 10, y + 8, label, config::MUTED);
+}
+
 pub fn separator(x: u64, y: u64, w: u64) { render::line(x, y, w, config::BORDER); }

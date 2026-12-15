@@ -75,7 +75,7 @@ fn exec(s: &mut State, raw: &str) {
             s.term.push("cat FILE   - Read a file");
             s.term.push("echo TEXT  - Print text");
             s.term.push("patpat     - Patpat :D");
-            s.term.push("exit       - Return to desktop");
+            s.term.push("exit       - Back to installer");
         }
         "about" => {
             s.term.push("Diafragma ROS");
@@ -87,7 +87,7 @@ fn exec(s: &mut State, raw: &str) {
         "patpat" => {
             s.term.push("awee cute you want pats? *pat pat pat*");
         }
-        "exit" => s.active = crate::de::config::AppId::About,
+        "exit" => s.mode = crate::de::state::Mode::Installer,
         _ => {
             let n = util::join2(&mut buf, "Unknown command: ", cmd);
             s.term.push(core::str::from_utf8(&buf[..n]).unwrap_or(""));

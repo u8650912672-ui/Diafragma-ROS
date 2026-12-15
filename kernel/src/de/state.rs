@@ -1,5 +1,5 @@
 //de state, fixed buffers 
-use crate::de::config::AppId;
+
 
 pub const OUT_LINES: usize = 18;
 pub const LINE_LEN: usize = 96;
@@ -55,12 +55,18 @@ impl Terminal {
     }
 }
 
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum Mode { Installer, Shell }
+
 pub struct State {
-    pub active: AppId,
-    pub accent: u8, //0 pink 1 lavender 2 teal
+    pub mode: Mode,
+    pub step: usize,
+    pub install_tried: bool,
     pub term: Terminal,
 }
 
 impl State {
-    pub fn new() -> Self { State { active: AppId::About, accent: 0, term: Terminal::new() } }
+    pub fn new() -> Self {
+        State { mode: Mode::Installer, step: 0, install_tried: false, term: Terminal::new() }
+    }
 }

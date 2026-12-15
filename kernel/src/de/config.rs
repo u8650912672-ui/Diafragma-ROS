@@ -1,15 +1,5 @@
 //straigth port of config.lua but consts so no heap and no lua btw thanks pulse :3
 #![allow(dead_code)]
-#[derive(Copy, Clone, PartialEq, Eq)]
-pub enum AppId { Terminal, Files, Settings, About }
-
-#[derive(Copy, Clone)]
-pub struct AppDef {
-    pub id: AppId,
-    pub name: &'static str,
-    pub desc: &'static str,
-    pub icon: &'static str,
-}
 
 pub const NAME: &str = "Diafragma Desktop";
 pub const VERISON: &str = "0.1.0";
@@ -37,18 +27,10 @@ pub const SHOW_SIDEBAR: bool = true;
 pub const SHOW_PANEL: bool = true;
 pub const CLOCK: bool = true;
 
-pub static APPS: [AppDef; 4] = [
-    AppDef { id: AppId::Terminal, name: "Terminal", desc: "A little command line", icon: ">_" },
-    AppDef { id: AppId::Files, name: "Files", desc: "Browse system files", icon: "[]" },
-    AppDef { id: AppId::Settings, name: "Settings", desc: "Customize your desktop", icon: "*" },
-    AppDef { id: AppId::About, name: "About", desc: "System information", icon: "i" },
+pub const STEP_COUNT: usize = 4;
+pub static STEPS: [(&str, &str); STEP_COUNT] = [
+    ("Welcome", "1"),
+    ("Disk", "2"),
+    ("User", "3"),
+    ("Confirm", "4"),
 ];
-
-pub fn app(id: AppId) -> &'static AppDef {
-    let mut i = 0;
-    while i < APPS.len() {
-        if APPS[i].id == id { return &APPS[i]; }
-        i += 1;
-    }
-    &APPS[3]
-}
