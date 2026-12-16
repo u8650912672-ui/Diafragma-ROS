@@ -26,6 +26,14 @@ unsafe fn inb(p: u16) -> u8 {
     b
 }
 
+pub fn reboot() -> ! { //reboot touching WITH CONSENT
+    unsafe {
+        while inb(STAT) & 0x02 != 0 {}
+        outb(STAT, 0xFE);
+    }
+    loop { unsafe { asm!("hlt", options(nomem, nostack, preserves_flags)); } }
+}
+
 fn drain() {
     unsafe { while inb(STAT) & 1 != 0 { let _ = inb(DATA); } } //eat the stale stuff so it dont poisen later stuff
 }

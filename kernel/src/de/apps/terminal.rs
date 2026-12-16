@@ -1,6 +1,5 @@
 use crate::de::{config, render, state::{State, Terminal, INPUT_LEN, LINE_LEN}, theme, util, window};
 use crate::ps2::Key;
-
 pub fn start(t: &mut Terminal) {
     if t.started { return; }
     t.started = true;
@@ -76,6 +75,7 @@ fn exec(s: &mut State, raw: &str) {
             s.term.push("echo TEXT  - Print text");
             s.term.push("patpat     - Patpat :D");
             s.term.push("exit       - Back to installer");
+            s.term.push("reboot     - Reboot the system");
         }
         "about" => {
             s.term.push("Diafragma ROS");
@@ -88,6 +88,7 @@ fn exec(s: &mut State, raw: &str) {
             s.term.push("awee cute you want pats? *pat pat pat*");
         }
         "exit" => s.mode = crate::de::state::Mode::Installer,
+        "reboot" => crate::ps2::reboot(), //rebooting :D
         _ => {
             let n = util::join2(&mut buf, "Unknown command: ", cmd);
             s.term.push(core::str::from_utf8(&buf[..n]).unwrap_or(""));
